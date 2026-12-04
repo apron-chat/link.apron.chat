@@ -439,8 +439,9 @@ function makerView() {
 	const value = h('span', { class: 'made-value' });
 	const shown = h('code', { class: 'made-text' }, h('span', { class: 'made-base' }, `${LINK_ORIGIN}/`), h('span', { class: 'made-base' }, '#server='), value);
 	const copy = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Copy link', title: 'Copy link' }, copyIcon()));
-	const made = h('div', { class: 'made' }, shown, copy);
-	const preview = h('a', { class: 'link-button', hidden: '' }, 'See its page');
+	// Opens the link's page here, as a reader would see it. A link without an href is off.
+	const open = h('a', { class: 'icon-button plain', 'aria-label': 'Open link', title: 'Open link' }, openIcon());
+	const made = h('div', { class: 'made' }, shown, h('div', { class: 'made-actions' }, copy, open));
 	const note = h('p', { class: 'maker-note', id: 'maker-note', 'aria-live': 'polite' });
 	/** @type {string | undefined} */
 	let link;
@@ -456,9 +457,12 @@ function makerView() {
 		else value.textContent = EXAMPLE_SERVER;
 		copy.disabled = !link;
 		if (link) {
-			preview.setAttribute('href', `/#${formatParams(/** @type {{ link: Link }} */ (parsed).link)}`);
-			preview.hidden = false;
-		} else preview.hidden = true;
+			open.setAttribute('href', `/#${formatParams(/** @type {{ link: Link }} */ (parsed).link)}`);
+			open.removeAttribute('aria-disabled');
+		} else {
+			open.removeAttribute('href');
+			open.setAttribute('aria-disabled', 'true');
+		}
 
 		note.className = 'maker-note';
 		if (parsed.kind === 'invalid') {
@@ -504,13 +508,18 @@ function makerView() {
 		h('label', { for: 'server-address' }, 'Your server'),
 		input,
 		made,
-		h('div', { class: 'maker-foot' }, note, preview)
+		note
 	);
 }
 
 function copyIcon() {
 	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
 	return svg('svg', attrs, svg('rect', { x: '9', y: '9', width: '12', height: '12', rx: '2' }), svg('path', { d: 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' }));
+}
+
+function openIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('path', { d: 'M14 4h6v6M20 4l-9 9' }), svg('path', { d: 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5' }));
 }
 
 function checkIcon() {

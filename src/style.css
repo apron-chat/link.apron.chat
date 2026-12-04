@@ -425,6 +425,8 @@ dd {
 /* The link, as it is typed: the fixed part muted, the server it links to in full ink. */
 .made {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 	align-items: flex-start;
 	gap: var(--space-3);
 	margin-top: var(--space-2);
@@ -434,8 +436,9 @@ dd {
 	background: var(--bg-200);
 }
 
+/* Narrower than this, the buttons move under the link rather than squeeze it. */
 .made-text {
-	flex: 1;
+	flex: 1 1 260px;
 	min-width: 0;
 	align-self: center;
 	font-size: var(--text-ui);
@@ -493,11 +496,30 @@ dd {
 	height: 18px;
 }
 
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled, [aria-disabled='true']) {
 	filter: brightness(1.08);
 }
 
-.icon-button:disabled {
+/* Beside the copy button, a second action in plain colors. */
+.icon-button.plain {
+	border-color: var(--line-strong);
+	background: var(--bg-100);
+	color: var(--ink);
+}
+
+.icon-button.plain:hover:not([aria-disabled='true']) {
+	background: var(--bg-300);
+	filter: none;
+}
+
+.made-actions {
+	flex: none;
+	display: flex;
+	gap: var(--space-2);
+}
+
+.icon-button:disabled,
+.icon-button[aria-disabled='true'] {
 	border-color: var(--line-strong);
 	background: transparent;
 	color: var(--ink-muted);
@@ -510,25 +532,11 @@ dd {
 	background: var(--denim);
 }
 
-.maker-foot {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--space-1) var(--space-4);
-	margin-top: var(--space-2);
-}
-
 .maker-note {
-	flex: 1 1 240px;
 	min-height: 1.5em;
-	margin: 0;
+	margin: var(--space-2) 0 0;
 	color: var(--ink-muted);
 	font-size: var(--text-ui);
-}
-
-.maker-note:empty {
-	flex-basis: 0;
 }
 
 .maker-note.error {
