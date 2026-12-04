@@ -52,11 +52,12 @@ const REASONS = {
 	'web-address': "That's a web page's address. An Apron server's address starts with wss://."
 };
 
-/** The link maker's own words, where `REASONS` speak of a link someone else made. */
+/** The link maker's own words, where `REASONS` speak of a link someone else made. Text in backticks is shown as code. */
 /** @type {Partial<Record<Reason, string>>} */
 const MAKER_REASONS = {
-	'bad-server': "That isn't a server address yet. It looks like wss://chat.example/ws.",
-	'insecure-server': 'ws:// is only for a server on this device. Use wss:// for one on the internet.'
+	'bad-server': "That isn't a server address yet. It looks like `wss://server.apron.chat`.",
+	'web-address': "That's a web page's address. An Apron server's address starts with `wss://`.",
+	'insecure-server': '`ws://` is not encrypted. Use `wss://` for an encrypted transport on public networks.'
 };
 
 /** The server the link maker shows until one is typed. */
@@ -467,7 +468,9 @@ function makerView() {
 		note.className = 'maker-note';
 		if (parsed.kind === 'invalid') {
 			note.classList.add('error');
-			note.textContent = MAKER_REASONS[parsed.reason] ?? REASONS[parsed.reason];
+			const own = MAKER_REASONS[parsed.reason];
+			if (own) note.replaceChildren(...withCode(own));
+			else note.textContent = REASONS[parsed.reason];
 		} else if (parsed.kind === 'link') {
 			const { server } = parsed.link;
 			const block = blockedEntry(parsed.link, blocked);
@@ -510,6 +513,15 @@ function makerView() {
 		made,
 		note
 	);
+}
+
+/**
+ * The page's own text, with the parts in backticks as code. Never for text a
+ * link or the blocklist chooses.
+ * @param {string} text
+ */
+function withCode(text) {
+	return text.split('`').map((part, index) => (index % 2 ? h('code', {}, part) : part));
 }
 
 function copyIcon() {
