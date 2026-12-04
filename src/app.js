@@ -62,7 +62,7 @@ const MAKER_REASONS = {
 	'insecure-server': '`ws://` is not encrypted. Use `wss://` for an encrypted transport on public networks.'
 };
 
-/** The server the link maker shows until one is typed. */
+/** The server the link maker links to until one is typed: a real one, so its link can be copied and opened. */
 const EXAMPLE_SERVER = 'wss://server.apron.chat';
 
 /**
@@ -494,11 +494,14 @@ function makerView() {
 
 	const update = (now = false) => {
 		resetCopy();
-		const parsed = serverLink(input.value);
+		const typed = serverLink(input.value);
+		// Until something is typed, the example is a real server, so its link works like any other.
+		const example = typed.kind === 'empty';
+		const parsed = example ? serverLink(EXAMPLE_SERVER) : typed;
 		const block = parsed.kind === 'link' ? blockedEntry(parsed.link, blocked) : undefined;
 		// A blocked server gets no link to copy or open (SPEC.md §7).
 		link = parsed.kind === 'link' && !block ? formatLink(parsed.link) : undefined;
-		made.classList.toggle('example', parsed.kind === 'empty');
+		made.classList.toggle('example', example);
 		if (parsed.kind === 'link') value.textContent = encodeValue(parsed.link.server.value);
 		else if (parsed.kind === 'invalid') value.textContent = encodeValue(parsed.detail ?? input.value.trim());
 		else value.textContent = EXAMPLE_SERVER;
