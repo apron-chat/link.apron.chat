@@ -185,17 +185,20 @@ test('makes a link to a server from a typed address', () => {
 	// Until there is more than the start of a transport, there is nothing to link to.
 	for (const input of ['', '  ', 'w', 'ws', 'WSS:', 'wss:/', 'wss://', 'ws://']) assert.equal(made(input), 'empty', input);
 	assert.equal(made(' wss://chat.example/ws '), 'https://link.apron.chat/#server=wss://chat.example/ws');
-	// A host alone reads as wss://.
-	assert.equal(made('chat.example'), 'https://link.apron.chat/#server=wss://chat.example/');
+	// A host alone reads as wss://, and the address is kept as typed.
+	assert.equal(made('chat.example'), 'https://link.apron.chat/#server=wss://chat.example');
+	assert.equal(made('Chat.Example/WS'), 'https://link.apron.chat/#server=wss://Chat.Example/WS');
 	assert.equal(made('localhost:8080/ws'), 'https://link.apron.chat/#server=wss://localhost:8080/ws');
-	assert.equal(made('ws://localhost:8080'), 'https://link.apron.chat/#server=ws://localhost:8080/');
+	assert.equal(made('ws://localhost:8080'), 'https://link.apron.chat/#server=ws://localhost:8080');
 	assert.equal(made('ws://chat.example/ws'), 'insecure-server');
 	assert.equal(made('https://chat.example/'), 'web-address');
 	assert.equal(made('HTTP://chat.example/'), 'web-address');
 	assert.equal(made('wss://user@chat.example/'), 'bad-server');
 	assert.equal(made('chat example'), 'bad-server');
-	// The link reads back as the server typed.
-	const parsed = serverLink('chat.example/ws');
-	assert.equal(parsed.kind, 'link');
-	assert.deepEqual(link(made('chat.example/ws')), /** @type {any} */ (parsed).link);
+	// The link reads back as the same server.
+	for (const input of ['chat.example/ws', 'chat.example']) {
+		const parsed = serverLink(input);
+		assert.equal(parsed.kind, 'link');
+		assert.equal(link(made(input)).server.host, /** @type {any} */ (parsed).link.server.host);
+	}
 });

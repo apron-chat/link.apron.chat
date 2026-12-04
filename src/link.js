@@ -83,7 +83,9 @@ export function parseLink(input) {
  * A link to a server, from an address a person typed to make one. A host
  * alone, such as `chat.example` or `localhost:8080`, reads as `wss://`. A
  * web page's address (`https://…`) is refused: it isn't a transport, and an
- * Apron server's WebSocket address can differ from its site's.
+ * Apron server's WebSocket address can differ from its site's. The link
+ * keeps the address as typed: it is checked as any link's server is, but
+ * not rewritten, so `wss://chat.example` gains no `/`.
  * @param {string} input
  * @returns {Parsed} `empty` until there is more than the start of `wss://` or `ws://`
  */
@@ -95,7 +97,7 @@ export function serverLink(input) {
 	const value = /^[a-z][a-z0-9-]*:\/\//i.test(text) ? text : `wss://${text}`;
 	const server = parseServer(value);
 	if (typeof server === 'string') return { kind: 'invalid', reason: server, detail: value };
-	return { kind: 'link', link: { server, extra: [] } };
+	return { kind: 'link', link: { server: { ...server, value }, extra: [] } };
 }
 
 /**
