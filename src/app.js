@@ -49,7 +49,8 @@ const REASONS = {
 	'message-without-room': 'This link has a message but no room.',
 	'bad-user': "The user in this link isn't a valid user ID.",
 	'not-a-link': "That isn't an Apron link.",
-	'web-address': "That's a web page's address. An Apron server's address starts with wss://."
+	'web-address': "That's a web page's address. An Apron server's address starts with wss://.",
+	'already-a-link': "That's already an Apron link."
 };
 
 /** The link maker's own words, where `REASONS` speak of a link someone else made. Text in backticks is shown as code. */
@@ -57,6 +58,7 @@ const REASONS = {
 const MAKER_REASONS = {
 	'bad-server': "That isn't a server address yet. It looks like `wss://server.apron.chat`.",
 	'web-address': "That's a web page's address. An Apron server's address starts with `wss://`.",
+	'already-a-link': 'That’s already an Apron link. Paste it under “Have a link?” to see what it opens.',
 	'insecure-server': '`ws://` is not encrypted. Use `wss://` for an encrypted transport on public networks.'
 };
 
@@ -440,19 +442,57 @@ function makerView() {
 	const value = h('span', { class: 'made-value' });
 	const shown = h('code', { class: 'made-text' }, h('span', { class: 'made-base' }, `${LINK_ORIGIN}/`), h('span', { class: 'made-base' }, '#server='), value);
 	const copy = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Copy link', title: 'Copy link' }, copyIcon()));
-	// Opens the link's page here, as a reader would see it. A link without an href is off.
-	const open = h('a', { class: 'icon-button plain', 'aria-label': 'Open link', title: 'Open link' }, openIcon());
+	// Opens the link here, as a reader would: its page, or straight to a remembered app. Without an href it is off;
+	// the role keeps it a link to assistive technology even then.
+	const open = h('a', { class: 'icon-button plain', role: 'link', 'aria-label': 'Open link', title: 'Open link' }, openIcon());
 	const made = h('div', { class: 'made' }, shown, h('div', { class: 'made-actions' }, copy, open));
 	const note = h('p', { class: 'maker-note', id: 'maker-note', 'aria-live': 'polite' });
+	const status = h('span', { class: 'visually-hidden', role: 'status' });
 	/** @type {string | undefined} */
 	let link;
 	let resetTimer = 0;
+	let noteTimer = 0;
 
-	const update = () => {
+	const resetCopy = () => {
+		clearTimeout(resetTimer);
+		// Untouched unless it shows a result: leaving the field to click it updates the maker between
+		// mousedown and mouseup, and a new icon under the pointer would cancel the click.
+		if (copy.getAttribute('aria-label') === 'Copy link') return;
+		copy.replaceChildren(copyIcon());
+		copy.classList.remove('done');
+		copy.setAttribute('aria-label', 'Copy link');
+		copy.title = 'Copy link';
+	};
+
+	/**
+	 * What the maker says about the address: shown once typing pauses, so
+	 * the steps on the way to an address (`c`, `ch`, `chat`…) don't flash
+	 * notes, or have a screen reader read each one.
+	 * @param {boolean} bad
+	 * @param {(Node | string)[]} text
+	 */
+	const say = (bad, text, now = false) => {
+		clearTimeout(noteTimer);
+		const show = () => {
+			made.classList.toggle('invalid', bad);
+			note.classList.toggle('error', bad);
+			note.replaceChildren(...text);
+		};
+		// Bad news waits for the pause; it goes as soon as the address is fixed.
+		if (now || !text.length) show();
+		else {
+			if (!bad && note.classList.contains('error')) show();
+			noteTimer = window.setTimeout(show, 400);
+		}
+	};
+
+	const update = (now = false) => {
+		resetCopy();
 		const parsed = serverLink(input.value);
-		link = parsed.kind === 'link' ? formatLink(parsed.link) : undefined;
+		const block = parsed.kind === 'link' ? blockedEntry(parsed.link, blocked) : undefined;
+		// A blocked server gets no link to copy or open (SPEC.md §7).
+		link = parsed.kind === 'link' && !block ? formatLink(parsed.link) : undefined;
 		made.classList.toggle('example', parsed.kind === 'empty');
-		made.classList.toggle('invalid', parsed.kind === 'invalid');
 		if (parsed.kind === 'link') value.textContent = encodeValue(parsed.link.server.value);
 		else if (parsed.kind === 'invalid') value.textContent = encodeValue(parsed.detail ?? input.value.trim());
 		else value.textContent = EXAMPLE_SERVER;
@@ -465,54 +505,45 @@ function makerView() {
 			open.setAttribute('aria-disabled', 'true');
 		}
 
-		note.className = 'maker-note';
 		if (parsed.kind === 'invalid') {
-			note.classList.add('error');
 			const own = MAKER_REASONS[parsed.reason];
-			if (own) note.replaceChildren(...withCode(own));
-			else note.textContent = REASONS[parsed.reason];
+			say(true, own ? withCode(own) : [REASONS[parsed.reason]], now);
 		} else if (parsed.kind === 'link') {
 			const { server } = parsed.link;
-			const block = blockedEntry(parsed.link, blocked);
-			if (block) {
-				note.classList.add('error');
-				note.textContent = `link.apron.chat has blocked this server: ${block.reason}`;
-			} else if (!server.known) note.textContent = `No Apron app listed here supports the ${server.transport} transport yet.`;
-			else if (server.network === 'loopback') note.textContent = 'This server is on your own device, so the link works only here.';
-			else if (server.network === 'private') note.textContent = 'This server is on a private network, so the link works only there.';
-			else note.textContent = '';
-		} else note.textContent = '';
+			if (block) say(true, [`link.apron.chat has blocked this server: ${block.reason}`], now);
+			else if (!server.known) say(false, [`No Apron app listed here supports the ${server.transport} transport yet.`], now);
+			else if (server.network === 'loopback') say(false, ['This server is on your own device, so the link works only here.'], now);
+			else if (server.network === 'private') say(false, ['This server is on a private network, so the link works only there.'], now);
+			else say(false, []);
+		} else say(false, []);
 	};
-	input.addEventListener('input', update);
+	input.addEventListener('input', () => update());
+	// Leaving the field says what there is to say at once.
+	input.addEventListener('change', () => update(true));
 	copy.addEventListener('click', async () => {
 		if (!link) return;
-		clearTimeout(resetTimer);
+		const copying = link;
 		let copied = true;
 		try {
-			await navigator.clipboard.writeText(link);
+			await navigator.clipboard.writeText(copying);
 		} catch {
 			copied = false;
 		}
+		// The address changed while copying: the result belongs to a link no longer shown.
+		if (copying !== link) return;
+		resetCopy();
 		copy.replaceChildren(copied ? checkIcon() : copyIcon());
 		copy.classList.toggle('done', copied);
 		copy.setAttribute('aria-label', copied ? 'Copied' : "Couldn't copy");
 		copy.title = copied ? 'Copied' : "Couldn't copy";
+		status.textContent = copied ? 'Link copied.' : "Couldn't copy the link.";
 		resetTimer = window.setTimeout(() => {
-			copy.replaceChildren(copyIcon());
-			copy.classList.remove('done');
-			copy.setAttribute('aria-label', 'Copy link');
-			copy.title = 'Copy link';
+			resetCopy();
+			status.textContent = '';
 		}, 1600);
 	});
-	update();
-	return h(
-		'div',
-		{ class: 'maker' },
-		h('label', { for: 'server-address' }, 'Your server'),
-		input,
-		made,
-		note
-	);
+	update(true);
+	return h('div', { class: 'maker' }, h('label', { for: 'server-address' }, 'Your server'), input, made, note, status);
 }
 
 /**

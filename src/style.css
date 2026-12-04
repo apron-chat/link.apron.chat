@@ -584,10 +584,6 @@ dd {
 	padding-top: 3px;
 }
 
-.app-table .row:not(.here) dd {
-	opacity: 0.75;
-}
-
 .badge {
 	padding: 0 6px;
 	border-radius: 999px;
@@ -798,4 +794,15 @@ dd {
 		gap: var(--space-2);
 		padding-top: 0;
 	}
+}
+
+/* Read by screen readers, not shown. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }

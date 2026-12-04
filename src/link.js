@@ -51,7 +51,7 @@ const SIGN_IN_KEYS = ['token', 'state'];
 
 /**
  * @typedef {'no-server' | 'sign-in-without-server' | 'exposed-credential' | 'bad-server' | 'insecure-server' | 'bad-room' | 'bad-message' | 'bad-user'
- *   | 'message-without-room' | 'not-a-link' | 'web-address'} Reason
+ *   | 'message-without-room' | 'not-a-link' | 'web-address' | 'already-a-link'} Reason
  */
 
 /**
@@ -81,20 +81,25 @@ export function parseLink(input) {
 
 /**
  * A link to a server, from an address a person typed to make one. A host
- * alone, such as `chat.example` or `localhost:8080`, reads as `wss://`. A
- * web page's address (`https://…`) is refused: it isn't a transport, and an
- * Apron server's WebSocket address can differ from its site's. The link
+ * alone, such as `chat.example` or `localhost:8080`, reads as `wss://`;
+ * anything else that starts `name:` is a transport, kept as typed. A web
+ * page's address (`https://…`) is refused: it isn't a transport, and an
+ * Apron server's WebSocket address can differ from its site's. So is an
+ * Apron link, which already has its server. The link
  * keeps the address as typed: it is checked as any link's server is, but
  * not rewritten, so `wss://chat.example` gains no `/`.
  * @param {string} input
- * @returns {Parsed} `empty` until there is more than the start of `wss://` or `ws://`
+ * @returns {Parsed} `empty` until there is more than the start of a transport or a web address
  */
 export function serverLink(input) {
 	const text = input.trim();
 	const lower = text.toLowerCase();
-	if (!text || 'wss://'.startsWith(lower) || 'ws://'.startsWith(lower)) return { kind: 'empty' };
+	// The start of a scheme, mid-typing, links to nothing yet: `http` is not a host named http.
+	if (!text || ['wss://', 'ws://', 'https://', 'http://'].some((scheme) => scheme.startsWith(lower))) return { kind: 'empty' };
+	if (/^apron:/i.test(text) || lower.startsWith(`${LINK_ORIGIN}/`)) return { kind: 'invalid', reason: 'already-a-link', detail: text };
 	if (/^https?:/i.test(text)) return { kind: 'invalid', reason: 'web-address', detail: text };
-	const value = /^[a-z][a-z0-9-]*:\/\//i.test(text) ? text : `wss://${text}`;
+	// After a transport's colon comes anything but a port: `localhost:8080` is a host, `webrtc:k3y` a transport.
+	const value = /^[a-z][a-z0-9-]*:(?!\d|$)/i.test(text) ? text : `wss://${text}`;
 	const server = parseServer(value);
 	if (typeof server === 'string') return { kind: 'invalid', reason: server, detail: value };
 	return { kind: 'link', link: { server: { ...server, value }, extra: [] } };
