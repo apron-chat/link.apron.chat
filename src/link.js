@@ -51,7 +51,7 @@ const SIGN_IN_KEYS = ['token', 'state'];
 
 /**
  * @typedef {'no-server' | 'sign-in-without-server' | 'exposed-credential' | 'bad-server' | 'insecure-server' | 'bad-room' | 'bad-message' | 'bad-user'
- *   | 'message-without-room' | 'not-a-link'} Reason
+ *   | 'message-without-room' | 'not-a-link' | 'web-address'} Reason
  */
 
 /**
@@ -77,6 +77,25 @@ export function parseLink(input) {
 	// Bare keys: text without a single `key=value`, or a URI of another scheme, is something else pasted.
 	if (!text.includes('=') || /^[a-z][a-z0-9+.-]*:/i.test(text)) return { kind: 'invalid', reason: 'not-a-link' };
 	return parseParams(new URLSearchParams(text.replace(/^[#?]/, '')));
+}
+
+/**
+ * A link to a server, from an address a person typed to make one. A host
+ * alone, such as `chat.example` or `localhost:8080`, reads as `wss://`. A
+ * web page's address (`https://…`) is refused: it isn't a transport, and an
+ * Apron server's WebSocket address can differ from its site's.
+ * @param {string} input
+ * @returns {Parsed} `empty` until there is more than the start of `wss://` or `ws://`
+ */
+export function serverLink(input) {
+	const text = input.trim();
+	const lower = text.toLowerCase();
+	if (!text || 'wss://'.startsWith(lower) || 'ws://'.startsWith(lower)) return { kind: 'empty' };
+	if (/^https?:/i.test(text)) return { kind: 'invalid', reason: 'web-address', detail: text };
+	const value = /^[a-z][a-z0-9-]*:\/\//i.test(text) ? text : `wss://${text}`;
+	const server = parseServer(value);
+	if (typeof server === 'string') return { kind: 'invalid', reason: server, detail: value };
+	return { kind: 'link', link: { server, extra: [] } };
 }
 
 /**

@@ -91,7 +91,7 @@ pre {
 
 main {
 	width: 100%;
-	max-width: 520px;
+	max-width: 560px;
 }
 
 /* Focused on each new link, for screen readers; it isn't a control. */
@@ -102,7 +102,7 @@ main:focus-visible {
 
 .brand {
 	width: 100%;
-	max-width: 520px;
+	max-width: 560px;
 	margin-bottom: var(--space-4);
 }
 
@@ -365,30 +365,209 @@ dd {
 	font-size: var(--text-ui);
 }
 
-.example {
-	background: var(--bg-200);
-	border-radius: var(--radius-md);
-	padding: var(--space-3) var(--space-4);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
+/* The landing page: cards stacked, the link maker first. */
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.stack .card > h2:first-child {
+	margin-top: 0;
+}
+
+.hero h1 {
+	font-size: 22px;
+	letter-spacing: -0.01em;
+	margin-bottom: var(--space-2);
+}
+
+.lede {
+	margin: 0 0 var(--space-6);
+	color: var(--ink-muted);
+}
+
+.fine {
+	margin-top: var(--space-4);
 	font-size: var(--text-sm);
 }
 
-.app-group {
-	margin: var(--space-2) 0;
-	padding: var(--space-1) var(--space-4);
+.maker > label {
+	display: block;
+	margin-bottom: var(--space-2);
+	font-size: var(--text-ui);
+	font-weight: 600;
+}
+
+.maker input {
+	display: block;
+	width: 100%;
+	min-height: 48px;
+	padding: var(--space-2) var(--space-4);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-md);
+	background: var(--bg-000);
+	color: var(--ink);
+	font: 500 var(--text-body) var(--font-mono);
+}
+
+.maker input::placeholder {
+	color: var(--ink-muted);
+	opacity: 0.7;
+}
+
+.maker input:focus-visible {
+	outline: none;
+	border-color: var(--accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* The link, as it is typed: the fixed part muted, the server it links to in full ink. */
+.made {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin-top: var(--space-2);
+	padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
 	border: 1px solid var(--line);
 	border-radius: var(--radius-md);
+	background: var(--bg-200);
 }
 
-.app-group.here {
+.made-text {
+	flex: 1;
+	min-width: 0;
+	align-self: center;
+	font-size: var(--text-ui);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.made-base {
+	color: var(--ink-muted);
+}
+
+/* Whole pieces, so a narrow screen breaks the link between them first. */
+.made-text > span {
+	display: inline-block;
+	max-width: 100%;
+}
+
+.made-value {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.made.example .made-value {
+	color: var(--ink-muted);
+	font-weight: 400;
+	font-style: italic;
+}
+
+.made.invalid {
+	border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
+}
+
+.made.invalid .made-value {
+	text-decoration: underline wavy var(--danger);
+	text-underline-offset: 3px;
+}
+
+.icon-button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 1px solid var(--accent);
+	border-radius: var(--radius-sm);
+	background: var(--accent);
+	color: var(--on-accent);
+	cursor: pointer;
+	transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+
+.icon-button svg {
+	width: 18px;
+	height: 18px;
+}
+
+.icon-button:hover:not(:disabled) {
+	filter: brightness(1.08);
+}
+
+.icon-button:disabled {
+	border-color: var(--line-strong);
+	background: transparent;
+	color: var(--ink-muted);
+	opacity: 0.6;
+	cursor: default;
+}
+
+.icon-button.done {
 	border-color: var(--denim);
+	background: var(--denim);
 }
 
-.app-group h3 {
-	margin: var(--space-2) 0 0;
+.maker-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-1) var(--space-4);
+	margin-top: var(--space-2);
+}
+
+.maker-note {
+	flex: 1 1 240px;
+	min-height: 1.5em;
+	margin: 0;
 	color: var(--ink-muted);
 	font-size: var(--text-ui);
+}
+
+.maker-note:empty {
+	flex-basis: 0;
+}
+
+.maker-note.error {
+	color: var(--danger);
+}
+
+/* The apps, one row per platform; this device's own is marked. */
+.app-table {
+	margin: 0 0 var(--space-3);
+	padding: var(--space-1) var(--space-4);
+	border-radius: var(--radius-md);
+	background: var(--bg-200);
+}
+
+.app-table .row {
+	grid-template-columns: 88px minmax(0, 1fr);
+}
+
+.app-table dt {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-1);
+	padding-top: 3px;
+}
+
+.app-table .row:not(.here) dd {
+	opacity: 0.75;
+}
+
+.badge {
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--denim) 18%, transparent);
+	color: var(--denim);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	white-space: nowrap;
 }
 
 .apps {
@@ -400,9 +579,12 @@ dd {
 .apps li {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-1) var(--space-3);
+	gap: 0 var(--space-3);
 	align-items: baseline;
-	padding: var(--space-2) 0;
+}
+
+.apps li + li {
+	margin-top: var(--space-2);
 }
 
 .app-name {
@@ -446,7 +628,8 @@ dd {
 
 /* iOS zooms into any field under 16px as it takes focus. */
 @supports (-webkit-touch-callout: none) {
-	.paste input {
+	.paste input,
+	.maker input {
 		font-size: var(--text-field-ios);
 	}
 }
@@ -456,6 +639,13 @@ dd {
 	font-size: var(--text-ui);
 	min-height: 1.5em;
 	margin-bottom: 0;
+}
+
+/* Last in its card, an empty error line would only pad the card. */
+.card > .paste:last-child .form-error:empty,
+.card > :last-child > .paste:last-child .form-error:empty {
+	min-height: 0;
+	margin: 0;
 }
 
 .footer {
@@ -487,6 +677,17 @@ dd {
 
 .defaults {
 	margin-top: var(--space-6);
+}
+
+.card > .defaults:first-child > h2:first-child {
+	margin-top: 0;
+}
+
+/* A form that is a card of its own needs no rule above it. */
+.card > .paste:first-child {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
 }
 
 .choices {

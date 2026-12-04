@@ -7,7 +7,7 @@
  * All markup is built with DOM calls and `textContent`: the page's CSP
  * forbids the HTML sinks (Trusted Types), because a link chooses every value.
  */
-import { CREDENTIAL_KEYS, formatLink, formatParams, formatUri, hasCredential, messageTime, parseLink, parseLocation, signsIn, visible } from './link.js';
+import { CREDENTIAL_KEYS, encodeValue, formatLink, formatParams, formatUri, hasCredential, LINK_ORIGIN, messageTime, parseLink, parseLocation, serverLink, signsIn, visible } from './link.js';
 import { appGroups, autoOpen, blockedEntry, checkWebAppUrl, CUSTOM_PREFIX, detectPlatform, nativeStore, offersFor, selfHostable, unsupportedTransport, withCustom } from './registry.js';
 import { blocked, registry } from './data.js';
 import { MAX_BYTES, qrCode } from './qr.js';
@@ -48,8 +48,19 @@ const REASONS = {
 	'bad-message': "The message in this link isn't a valid message ID.",
 	'message-without-room': 'This link has a message but no room.',
 	'bad-user': "The user in this link isn't a valid user ID.",
-	'not-a-link': "That isn't an Apron link."
+	'not-a-link': "That isn't an Apron link.",
+	'web-address': "That's a web page's address. An Apron server's address starts with wss://."
 };
+
+/** The link maker's own words, where `REASONS` speak of a link someone else made. */
+/** @type {Partial<Record<Reason, string>>} */
+const MAKER_REASONS = {
+	'bad-server': "That isn't a server address yet. It looks like wss://chat.example/ws.",
+	'insecure-server': 'ws:// is only for a server on this device. Use wss:// for one on the internet.'
+};
+
+/** The server the link maker shows until one is typed. */
+const EXAMPLE_SERVER = 'wss://server.apron.chat';
 
 /**
  * Makes an element. `attrs` are set with `setAttribute`, so they are values,
@@ -365,9 +376,10 @@ function invalidView(/** @type {string} */ reason) {
 }
 
 function landingView() {
+	const here = (/** @type {import('./registry.js').AppGroup} */ group) => group === 'web' || group === platform;
 	// Web apps run in any browser; native ones only on their own platform.
-	const groups = appGroups(registry).map(({ group, apps }) => {
-		const here = group === 'web' || group === platform;
+	const rows = h('dl', { class: 'app-table' });
+	for (const { group, apps } of appGroups(registry)) {
 		const list = h('ul', { class: 'apps' });
 		for (const { client, href } of apps) {
 			list.append(
@@ -379,20 +391,131 @@ function landingView() {
 				)
 			);
 		}
-		return h('section', { class: here ? 'app-group here' : 'app-group' }, h('h3', {}, GROUP_NAMES[group]), list);
-	});
+		const term = h('dt', {}, GROUP_NAMES[group]);
+		if (group === platform) term.append(h('span', { class: 'badge' }, 'This device'));
+		rows.append(h('div', { class: here(group) ? 'row here' : 'row' }, term, h('dd', {}, list)));
+	}
 	return h(
-		'section',
-		{ class: 'card' },
-		h('h1', {}, 'Apron links'),
-		h('p', {}, 'A link.apron.chat link opens an Apron server, room or message in whichever Apron app you use. The link stays in your browser: it is never sent to link.apron.chat.'),
-		h('pre', { class: 'example' }, 'https://link.apron.chat/#server=wss://chat.example/ws&room=general'),
-		h('h2', {}, 'Apron apps'),
-		...groups,
-		h('p', { class: 'muted' }, 'Making an Apron app? ', h('a', { href: `${REPOSITORY}#adding-a-client` }, 'Add it to this list'), '.'),
-		defaultsView(),
-		pasteForm()
+		'div',
+		{ class: 'stack' },
+		h(
+			'section',
+			{ class: 'card hero' },
+			h('h1', {}, 'Link to your Apron server'),
+			h('p', { class: 'lede' }, 'An Apron link opens a server, room or message in whichever Apron app the reader uses.'),
+			makerView(),
+			h('p', { class: 'muted fine' }, 'Everything after the # stays in the browser: link.apron.chat never receives a link.')
+		),
+		h(
+			'section',
+			{ class: 'card' },
+			h('h2', {}, 'Apron apps'),
+			rows,
+			h('p', { class: 'muted' }, 'Making an Apron app? ', h('a', { href: `${REPOSITORY}#adding-a-client` }, 'Add it to this list'), '.')
+		),
+		h('section', { class: 'card' }, defaultsView()),
+		h('section', { class: 'card' }, pasteForm())
 	);
+}
+
+/**
+ * Makes a link to a server from its address, as it is typed. The example
+ * link shows the placeholder's server until there is one to link to.
+ */
+function makerView() {
+	const input = /** @type {HTMLInputElement} */ (
+		h('input', {
+			type: 'text',
+			id: 'server-address',
+			inputmode: 'url',
+			name: 'server',
+			placeholder: EXAMPLE_SERVER,
+			autocomplete: 'off',
+			autocapitalize: 'off',
+			spellcheck: 'false',
+			'aria-describedby': 'maker-note'
+		})
+	);
+	const value = h('span', { class: 'made-value' });
+	const shown = h('code', { class: 'made-text' }, h('span', { class: 'made-base' }, `${LINK_ORIGIN}/`), h('span', { class: 'made-base' }, '#server='), value);
+	const copy = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Copy link', title: 'Copy link' }, copyIcon()));
+	const made = h('div', { class: 'made' }, shown, copy);
+	const preview = h('a', { class: 'link-button', hidden: '' }, 'See its page');
+	const note = h('p', { class: 'maker-note', id: 'maker-note', 'aria-live': 'polite' });
+	/** @type {string | undefined} */
+	let link;
+	let resetTimer = 0;
+
+	const update = () => {
+		const parsed = serverLink(input.value);
+		link = parsed.kind === 'link' ? formatLink(parsed.link) : undefined;
+		made.classList.toggle('example', parsed.kind === 'empty');
+		made.classList.toggle('invalid', parsed.kind === 'invalid');
+		if (parsed.kind === 'link') value.textContent = encodeValue(parsed.link.server.value);
+		else if (parsed.kind === 'invalid') value.textContent = encodeValue(parsed.detail ?? input.value.trim());
+		else value.textContent = EXAMPLE_SERVER;
+		copy.disabled = !link;
+		if (link) {
+			preview.setAttribute('href', `/#${formatParams(/** @type {{ link: Link }} */ (parsed).link)}`);
+			preview.hidden = false;
+		} else preview.hidden = true;
+
+		note.className = 'maker-note';
+		if (parsed.kind === 'invalid') {
+			note.classList.add('error');
+			note.textContent = MAKER_REASONS[parsed.reason] ?? REASONS[parsed.reason];
+		} else if (parsed.kind === 'link') {
+			const { server } = parsed.link;
+			const block = blockedEntry(parsed.link, blocked);
+			if (block) {
+				note.classList.add('error');
+				note.textContent = `link.apron.chat has blocked this server: ${block.reason}`;
+			} else if (!server.known) note.textContent = `No Apron app listed here supports the ${server.transport} transport yet.`;
+			else if (server.network === 'loopback') note.textContent = 'This server is on your own device, so the link works only here.';
+			else if (server.network === 'private') note.textContent = 'This server is on a private network, so the link works only there.';
+			else note.textContent = '';
+		} else note.textContent = 'Type your server’s address to make its link. A host alone means wss://.';
+	};
+	input.addEventListener('input', update);
+	copy.addEventListener('click', async () => {
+		if (!link) return;
+		clearTimeout(resetTimer);
+		let copied = true;
+		try {
+			await navigator.clipboard.writeText(link);
+		} catch {
+			copied = false;
+		}
+		copy.replaceChildren(copied ? checkIcon() : copyIcon());
+		copy.classList.toggle('done', copied);
+		copy.setAttribute('aria-label', copied ? 'Copied' : "Couldn't copy");
+		copy.title = copied ? 'Copied' : "Couldn't copy";
+		resetTimer = window.setTimeout(() => {
+			copy.replaceChildren(copyIcon());
+			copy.classList.remove('done');
+			copy.setAttribute('aria-label', 'Copy link');
+			copy.title = 'Copy link';
+		}, 1600);
+	});
+	update();
+	return h(
+		'div',
+		{ class: 'maker' },
+		h('label', { for: 'server-address' }, 'Your server'),
+		input,
+		made,
+		h('div', { class: 'maker-foot' }, note, preview)
+	);
+}
+
+function copyIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('rect', { x: '9', y: '9', width: '12', height: '12', rx: '2' }), svg('path', { d: 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' }));
+}
+
+function checkIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('path', { d: 'M5 12.5 10 17 19 7' }));
 }
 
 /**
