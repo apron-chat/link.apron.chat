@@ -414,7 +414,7 @@ function landingView() {
 			h('p', { class: 'muted' }, 'Making an Apron app? ', h('a', { href: `${REPOSITORY}#adding-a-client` }, 'Add it to this list'), '.')
 		),
 		h('section', { class: 'card' }, defaultsView()),
-		h('section', { class: 'card' }, pasteForm())
+		h('section', { class: 'card' }, h('h2', {}, 'Have a link?'), pasteForm('Paste it to see what it opens.'))
 	);
 }
 
@@ -478,7 +478,7 @@ function makerView() {
 			else if (server.network === 'loopback') note.textContent = 'This server is on your own device, so the link works only here.';
 			else if (server.network === 'private') note.textContent = 'This server is on a private network, so the link works only there.';
 			else note.textContent = '';
-		} else note.textContent = 'Type your server’s address to make its link. A host alone means wss://.';
+		} else note.textContent = '';
 	};
 	input.addEventListener('input', update);
 	copy.addEventListener('click', async () => {
@@ -609,10 +609,10 @@ function webAppForm(added) {
 	return form;
 }
 
-function pasteForm() {
+function pasteForm(/** @type {string} */ label = 'Have a link? Paste it here.') {
 	const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', name: 'link', placeholder: 'apron:?server=… or https://link.apron.chat/#…', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Apron link' }));
 	const error = h('p', { class: 'form-error', 'aria-live': 'polite' });
-	const form = h('form', { class: 'paste' }, h('label', {}, 'Have a link? Paste it here.'), h('div', { class: 'paste-row' }, input, h('button', { type: 'submit', class: 'button primary' }, 'Show')), error);
+	const form = h('form', { class: 'paste' }, h('label', {}, label), h('div', { class: 'paste-row' }, input, h('button', { type: 'submit', class: 'button primary' }, 'Show')), error);
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
 		const parsed = parseLink(input.value);
