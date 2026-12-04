@@ -494,17 +494,18 @@ function makerView() {
 
 	const update = (now = false) => {
 		resetCopy();
-		const typed = serverLink(input.value);
+		const text = input.value.trim();
 		// Until something is typed, the example is a real server, so its link works like any other.
-		const example = typed.kind === 'empty';
-		const parsed = example ? serverLink(EXAMPLE_SERVER) : typed;
+		// Once typing starts, the link shows what is typed, even before it is an address (`ws`, `https:`).
+		const example = !text;
+		const parsed = serverLink(example ? EXAMPLE_SERVER : text);
 		const block = parsed.kind === 'link' ? blockedEntry(parsed.link, blocked) : undefined;
 		// A blocked server gets no link to copy or open (SPEC.md §7).
 		link = parsed.kind === 'link' && !block ? formatLink(parsed.link) : undefined;
 		made.classList.toggle('example', example);
 		if (parsed.kind === 'link') value.textContent = encodeValue(parsed.link.server.value);
 		else if (parsed.kind === 'invalid') value.textContent = encodeValue(parsed.detail ?? input.value.trim());
-		else value.textContent = EXAMPLE_SERVER;
+		else value.textContent = encodeValue(text);
 		copy.disabled = !link;
 		if (link) {
 			open.setAttribute('href', `/#${formatParams(/** @type {{ link: Link }} */ (parsed).link)}`);
