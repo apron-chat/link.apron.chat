@@ -95,8 +95,11 @@ export function serverLink(input) {
 	const text = input.trim();
 	const lower = text.toLowerCase();
 	// The start of a scheme, mid-typing, links to nothing yet: `http` is not a host named http.
-	if (!text || ['wss://', 'ws://', 'https://', 'http://'].some((scheme) => scheme.startsWith(lower))) return { kind: 'empty' };
-	if (/^apron:/i.test(text) || lower.startsWith(`${LINK_ORIGIN}/`)) return { kind: 'invalid', reason: 'already-a-link', detail: text };
+	// So is a name and its colon alone: `webrtc:` may become a transport, `localhost:` a host and port.
+	if (!text || ['wss://', 'ws://', 'https://', 'http://'].some((scheme) => scheme.startsWith(lower)) || /^[a-z][a-z0-9-]*:$/i.test(text)) return { kind: 'empty' };
+	if (/^apron:/i.test(text) || /^(https?:\/\/)?link\.apron\.chat\//i.test(text)) return { kind: 'invalid', reason: 'already-a-link', detail: text };
+	// A user name or password (`alice:hunter2@chat.example`) is a credential: it never goes into a link, under any transport.
+	if (/^[^/?#]*@/.test(text)) return { kind: 'invalid', reason: 'bad-server', detail: text };
 	if (/^https?:/i.test(text)) return { kind: 'invalid', reason: 'web-address', detail: text };
 	// After a transport's colon comes anything but a port: `localhost:8080` is a host, `webrtc:k3y` a transport.
 	const value = /^[a-z][a-z0-9-]*:(?!\d|$)/i.test(text) ? text : `wss://${text}`;

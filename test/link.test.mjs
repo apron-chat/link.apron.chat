@@ -195,13 +195,20 @@ test('makes a link to a server from a typed address', () => {
 	assert.equal(made('HTTP://chat.example/'), 'web-address');
 	// A transport without its slashes is a mistake, not a host named after it.
 	assert.equal(made('wss:/chat.example'), 'bad-server');
-	assert.equal(made('localhost:'), 'https://link.apron.chat/#server=wss://localhost:');
+	assert.equal(made('localhost:'), 'empty');
+	assert.equal(made('webrtc:'), 'empty');
+	// A credential never goes into a link, whatever the transport looks like.
+	assert.equal(made('alice:hunter2@chat.example'), 'bad-server');
+	assert.equal(made('alice@chat.example'), 'bad-server');
+	assert.equal(made('alice:1234@chat.example'), 'bad-server');
 	assert.equal(made('chat.example:8443'), 'https://link.apron.chat/#server=wss://chat.example:8443');
 	// Other transports are kept as typed (SPEC.md §3).
 	assert.equal(made('webrtc:k3y'), 'https://link.apron.chat/#server=webrtc:k3y');
 	// An Apron link already has its server.
 	assert.equal(made('apron:?server=wss://chat.example'), 'already-a-link');
 	assert.equal(made('https://link.apron.chat/#server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('link.apron.chat/#server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('http://Link.Apron.Chat/#server=wss://chat.example'), 'already-a-link');
 	assert.equal(made('wss://user@chat.example/'), 'bad-server');
 	assert.equal(made('chat example'), 'bad-server');
 	// The link reads back as the same server.

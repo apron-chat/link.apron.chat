@@ -452,9 +452,12 @@ function makerView() {
 	let link;
 	let resetTimer = 0;
 	let noteTimer = 0;
+	/** What the note shows, to leave it alone (and unannounced) when nothing changed. */
+	let shownNote = '';
 
 	const resetCopy = () => {
 		clearTimeout(resetTimer);
+		status.textContent = '';
 		// Untouched unless it shows a result: leaving the field to click it updates the maker between
 		// mousedown and mouseup, and a new icon under the pointer would cancel the click.
 		if (copy.getAttribute('aria-label') === 'Copy link') return;
@@ -473,7 +476,10 @@ function makerView() {
 	 */
 	const say = (bad, text, now = false) => {
 		clearTimeout(noteTimer);
+		const key = `${bad}:${text.map((part) => (typeof part === 'string' ? part : part.textContent)).join('')}`;
 		const show = () => {
+			if (key === shownNote) return;
+			shownNote = key;
 			made.classList.toggle('invalid', bad);
 			note.classList.toggle('error', bad);
 			note.replaceChildren(...text);
@@ -482,7 +488,7 @@ function makerView() {
 		if (now || !text.length) show();
 		else {
 			if (!bad && note.classList.contains('error')) show();
-			noteTimer = window.setTimeout(show, 400);
+			else noteTimer = window.setTimeout(show, 400);
 		}
 	};
 
@@ -536,11 +542,9 @@ function makerView() {
 		copy.classList.toggle('done', copied);
 		copy.setAttribute('aria-label', copied ? 'Copied' : "Couldn't copy");
 		copy.title = copied ? 'Copied' : "Couldn't copy";
-		status.textContent = copied ? 'Link copied.' : "Couldn't copy the link.";
-		resetTimer = window.setTimeout(() => {
-			resetCopy();
-			status.textContent = '';
-		}, 1600);
+		// Set on the next frame, after resetCopy emptied it, so a second copy is announced too.
+		requestAnimationFrame(() => (status.textContent = copied ? 'Link copied.' : "Couldn't copy the link."));
+		resetTimer = window.setTimeout(resetCopy, 1600);
 	});
 	update(true);
 	return h('div', { class: 'maker' }, h('label', { for: 'server-address' }, 'Your server'), input, made, note, status);
