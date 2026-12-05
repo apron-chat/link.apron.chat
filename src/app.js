@@ -423,7 +423,7 @@ function landingView() {
 
 /**
  * Makes a link to a server from its address, as it is typed. The example
- * link shows the placeholder's server until there is one to link to.
+ * link, to the placeholder's server, shows until something is typed.
  */
 function makerView() {
 	const input = /** @type {HTMLInputElement} */ (
