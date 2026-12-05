@@ -242,6 +242,9 @@ what the link refers to, and offers the clients that can open it.
   to sign in on another device, and says there that anyone who opens the
   link can sign in with it. It never offers the link as an `apron:` URI,
   because any app can claim that scheme.
+- The page MAY help a viewer make a link to a server from its address. A
+  host alone reads as `wss://`. It refuses a web page's address
+  (`https://`), which is not a transport.
 - The page MAY show a link's web form as a QR code, to open it on another
   device. It does not for a server on a loopback host, which on another
   device would be that device's own.

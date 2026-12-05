@@ -7,7 +7,7 @@
  * All markup is built with DOM calls and `textContent`: the page's CSP
  * forbids the HTML sinks (Trusted Types), because a link chooses every value.
  */
-import { CREDENTIAL_KEYS, formatLink, formatParams, formatUri, hasCredential, messageTime, parseLink, parseLocation, signsIn, visible } from './link.js';
+import { CREDENTIAL_KEYS, encodeValue, formatLink, formatParams, formatUri, hasCredential, LINK_ORIGIN, messageTime, parseLink, parseLocation, serverLink, signsIn, visible } from './link.js';
 import { appGroups, autoOpen, blockedEntry, checkWebAppUrl, CUSTOM_PREFIX, detectPlatform, nativeStore, offersFor, selfHostable, unsupportedTransport, withCustom } from './registry.js';
 import { blocked, registry } from './data.js';
 import { MAX_BYTES, qrCode } from './qr.js';
@@ -48,8 +48,22 @@ const REASONS = {
 	'bad-message': "The message in this link isn't a valid message ID.",
 	'message-without-room': 'This link has a message but no room.',
 	'bad-user': "The user in this link isn't a valid user ID.",
-	'not-a-link': "That isn't an Apron link."
+	'not-a-link': "That isn't an Apron link.",
+	'web-address': "That's a web page's address. An Apron server's address starts with wss://.",
+	'already-a-link': "That's already an Apron link."
 };
+
+/** The link maker's own words, where `REASONS` speak of a link someone else made. Text in backticks is shown as code. */
+/** @type {Partial<Record<Reason, string>>} */
+const MAKER_REASONS = {
+	'bad-server': "That isn't a server address yet. It looks like `wss://server.apron.chat`.",
+	'web-address': "That's a web page's address. An Apron server's address starts with `wss://`.",
+	'already-a-link': 'That’s already an Apron link. Paste it under “Have a link?” to see what it opens.',
+	'insecure-server': '`ws://` is not encrypted. Use `wss://` for an encrypted transport on public networks.'
+};
+
+/** The server the link maker links to until one is typed: a real one, so its link can be copied and opened. */
+const EXAMPLE_SERVER = 'wss://server.apron.chat';
 
 /**
  * Makes an element. `attrs` are set with `setAttribute`, so they are values,
@@ -365,9 +379,10 @@ function invalidView(/** @type {string} */ reason) {
 }
 
 function landingView() {
+	const here = (/** @type {import('./registry.js').AppGroup} */ group) => group === 'web' || group === platform;
 	// Web apps run in any browser; native ones only on their own platform.
-	const groups = appGroups(registry).map(({ group, apps }) => {
-		const here = group === 'web' || group === platform;
+	const rows = h('dl', { class: 'app-table' });
+	for (const { group, apps } of appGroups(registry)) {
 		const list = h('ul', { class: 'apps' });
 		for (const { client, href } of apps) {
 			list.append(
@@ -379,20 +394,188 @@ function landingView() {
 				)
 			);
 		}
-		return h('section', { class: here ? 'app-group here' : 'app-group' }, h('h3', {}, GROUP_NAMES[group]), list);
-	});
+		const term = h('dt', {}, GROUP_NAMES[group]);
+		if (group === platform) term.append(h('span', { class: 'badge' }, 'This device'));
+		rows.append(h('div', { class: here(group) ? 'row here' : 'row' }, term, h('dd', {}, list)));
+	}
 	return h(
-		'section',
-		{ class: 'card' },
-		h('h1', {}, 'Apron links'),
-		h('p', {}, 'A link.apron.chat link opens an Apron server, room or message in whichever Apron app you use. The link stays in your browser: it is never sent to link.apron.chat.'),
-		h('pre', { class: 'example' }, 'https://link.apron.chat/#server=wss://chat.example/ws&room=general'),
-		h('h2', {}, 'Apron apps'),
-		...groups,
-		h('p', { class: 'muted' }, 'Making an Apron app? ', h('a', { href: `${REPOSITORY}#adding-a-client` }, 'Add it to this list'), '.'),
-		defaultsView(),
-		pasteForm()
+		'div',
+		{ class: 'stack' },
+		h(
+			'section',
+			{ class: 'card hero' },
+			h('h1', {}, 'Link to your Apron server'),
+			h('p', { class: 'lede' }, 'An Apron link opens a server, room or message in whichever Apron app the reader uses.'),
+			makerView(),
+			h('p', { class: 'muted fine' }, 'Everything after the # stays in the browser: link.apron.chat never receives a link.')
+		),
+		h(
+			'section',
+			{ class: 'card' },
+			h('h2', {}, 'Apron apps'),
+			rows,
+			h('p', { class: 'muted' }, 'Making an Apron app? ', h('a', { href: `${REPOSITORY}#adding-a-client` }, 'Add it to this list'), '.')
+		),
+		h('section', { class: 'card' }, defaultsView()),
+		h('section', { class: 'card' }, h('h2', {}, 'Have a link?'), pasteForm('Paste it to see what it opens.'))
 	);
+}
+
+/**
+ * Makes a link to a server from its address, as it is typed. The example
+ * link, to the placeholder's server, shows until something is typed.
+ */
+function makerView() {
+	const input = /** @type {HTMLInputElement} */ (
+		h('input', {
+			type: 'text',
+			id: 'server-address',
+			inputmode: 'url',
+			name: 'server',
+			placeholder: EXAMPLE_SERVER,
+			autocomplete: 'off',
+			autocapitalize: 'off',
+			spellcheck: 'false',
+			'aria-describedby': 'maker-note'
+		})
+	);
+	const value = h('span', { class: 'made-value' });
+	const shown = h('code', { class: 'made-text' }, h('span', { class: 'made-base' }, `${LINK_ORIGIN}/`), h('span', { class: 'made-base' }, '#server='), value);
+	const copy = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Copy link', title: 'Copy link' }, copyIcon()));
+	// Opens the link here, as a reader would: its page, or straight to a remembered app. Without an href it is off;
+	// the role keeps it a link to assistive technology even then.
+	const open = h('a', { class: 'icon-button plain', role: 'link', 'aria-label': 'Open link', title: 'Open link' }, openIcon());
+	const made = h('div', { class: 'made' }, shown, h('div', { class: 'made-actions' }, copy, open));
+	const note = h('p', { class: 'maker-note', id: 'maker-note', 'aria-live': 'polite' });
+	const status = h('span', { class: 'visually-hidden', role: 'status' });
+	/** @type {string | undefined} */
+	let link;
+	let resetTimer = 0;
+	let noteTimer = 0;
+	/** What the note shows, to leave it alone (and unannounced) when nothing changed. */
+	let shownNote = '';
+
+	const resetCopy = () => {
+		clearTimeout(resetTimer);
+		status.textContent = '';
+		// Untouched unless it shows a result: leaving the field to click it updates the maker between
+		// mousedown and mouseup, and a new icon under the pointer would cancel the click.
+		if (copy.getAttribute('aria-label') === 'Copy link') return;
+		copy.replaceChildren(copyIcon());
+		copy.classList.remove('done');
+		copy.setAttribute('aria-label', 'Copy link');
+		copy.title = 'Copy link';
+	};
+
+	/**
+	 * What the maker says about the address: shown once typing pauses, so
+	 * the steps on the way to an address (`c`, `ch`, `chat`…) don't flash
+	 * notes, or have a screen reader read each one.
+	 * @param {boolean} bad
+	 * @param {(Node | string)[]} text
+	 */
+	const say = (bad, text, now = false) => {
+		clearTimeout(noteTimer);
+		const key = `${bad}:${text.map((part) => (typeof part === 'string' ? part : part.textContent)).join('')}`;
+		const show = () => {
+			if (key === shownNote) return;
+			shownNote = key;
+			made.classList.toggle('invalid', bad);
+			note.classList.toggle('error', bad);
+			note.replaceChildren(...text);
+		};
+		// Bad news waits for the pause; it goes as soon as the address is fixed.
+		if (now || !text.length) show();
+		else {
+			if (!bad && note.classList.contains('error')) show();
+			else noteTimer = window.setTimeout(show, 400);
+		}
+	};
+
+	const update = (now = false) => {
+		resetCopy();
+		const text = input.value.trim();
+		// Until something is typed, the example is a real server, so its link works like any other.
+		// Once typing starts, the link shows what is typed, even before it is an address (`ws`, `https:`).
+		const example = !text;
+		const parsed = serverLink(example ? EXAMPLE_SERVER : text);
+		const block = parsed.kind === 'link' ? blockedEntry(parsed.link, blocked) : undefined;
+		// A blocked server gets no link to copy or open (SPEC.md §7).
+		link = parsed.kind === 'link' && !block ? formatLink(parsed.link) : undefined;
+		made.classList.toggle('example', example);
+		if (parsed.kind === 'link') value.textContent = encodeValue(parsed.link.server.value);
+		else if (parsed.kind === 'invalid') value.textContent = encodeValue(parsed.detail ?? input.value.trim());
+		else value.textContent = encodeValue(text);
+		copy.disabled = !link;
+		if (link) {
+			open.setAttribute('href', `/#${formatParams(/** @type {{ link: Link }} */ (parsed).link)}`);
+			open.removeAttribute('aria-disabled');
+		} else {
+			open.removeAttribute('href');
+			open.setAttribute('aria-disabled', 'true');
+		}
+
+		if (parsed.kind === 'invalid') {
+			const own = MAKER_REASONS[parsed.reason];
+			say(true, own ? withCode(own) : [REASONS[parsed.reason]], now);
+		} else if (parsed.kind === 'link') {
+			const { server } = parsed.link;
+			if (block) say(true, [`link.apron.chat has blocked this server: ${block.reason}`], now);
+			else if (!server.known) say(false, [`No Apron app listed here supports the ${server.transport} transport yet.`], now);
+			else if (server.network === 'loopback') say(false, ['This server is on your own device, so the link works only here.'], now);
+			else if (server.network === 'private') say(false, ['This server is on a private network, so the link works only there.'], now);
+			else say(false, []);
+		} else say(false, []);
+	};
+	input.addEventListener('input', () => update());
+	// Leaving the field says what there is to say at once.
+	input.addEventListener('change', () => update(true));
+	copy.addEventListener('click', async () => {
+		if (!link) return;
+		const copying = link;
+		let copied = true;
+		try {
+			await navigator.clipboard.writeText(copying);
+		} catch {
+			copied = false;
+		}
+		// The address changed while copying: the result belongs to a link no longer shown.
+		if (copying !== link) return;
+		resetCopy();
+		copy.replaceChildren(copied ? checkIcon() : copyIcon());
+		copy.classList.toggle('done', copied);
+		copy.setAttribute('aria-label', copied ? 'Copied' : "Couldn't copy");
+		copy.title = copied ? 'Copied' : "Couldn't copy";
+		// Set on the next frame, after resetCopy emptied it, so a second copy is announced too.
+		requestAnimationFrame(() => (status.textContent = copied ? 'Link copied.' : "Couldn't copy the link."));
+		resetTimer = window.setTimeout(resetCopy, 1600);
+	});
+	update(true);
+	return h('div', { class: 'maker' }, h('label', { for: 'server-address' }, 'Your server'), input, made, note, status);
+}
+
+/**
+ * The page's own text, with the parts in backticks as code. Never for text a
+ * link or the blocklist chooses.
+ * @param {string} text
+ */
+function withCode(text) {
+	return text.split('`').map((part, index) => (index % 2 ? h('code', {}, part) : part));
+}
+
+function copyIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('rect', { x: '9', y: '9', width: '12', height: '12', rx: '2' }), svg('path', { d: 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' }));
+}
+
+function openIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('path', { d: 'M14 4h6v6M20 4l-9 9' }), svg('path', { d: 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5' }));
+}
+
+function checkIcon() {
+	const attrs = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+	return svg('svg', attrs, svg('path', { d: 'M5 12.5 10 17 19 7' }));
 }
 
 /**
@@ -477,10 +660,10 @@ function webAppForm(added) {
 	return form;
 }
 
-function pasteForm() {
+function pasteForm(/** @type {string} */ label = 'Have a link? Paste it here.') {
 	const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', name: 'link', placeholder: 'apron:?server=… or https://link.apron.chat/#…', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Apron link' }));
 	const error = h('p', { class: 'form-error', 'aria-live': 'polite' });
-	const form = h('form', { class: 'paste' }, h('label', {}, 'Have a link? Paste it here.'), h('div', { class: 'paste-row' }, input, h('button', { type: 'submit', class: 'button primary' }, 'Show')), error);
+	const form = h('form', { class: 'paste' }, h('label', {}, label), h('div', { class: 'paste-row' }, input, h('button', { type: 'submit', class: 'button primary' }, 'Show')), error);
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
 		const parsed = parseLink(input.value);

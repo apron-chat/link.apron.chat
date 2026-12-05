@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeValue, formatLink, formatUri, hasCredential, networkOf, parseLink, parseLocation, parseServer, signsIn, visible } from '../src/link.js';
+import { encodeValue, formatLink, formatUri, hasCredential, networkOf, parseLink, parseLocation, parseServer, serverLink, signsIn, visible } from '../src/link.js';
 
 /** @param {string} input */
 function link(input) {
@@ -175,4 +175,46 @@ test('shows hidden and reordering characters, and cuts long values', () => {
 	assert.equal(visible('admin‮txt.exe'), 'admin⟨U+202E⟩txt.exe');
 	assert.equal(visible('a​b'), 'a⟨U+200B⟩b');
 	assert.equal(visible('x'.repeat(100), 10), `${'x'.repeat(9)}…`);
+});
+
+test('makes a link to a server from a typed address', () => {
+	const made = (/** @type {string} */ input) => {
+		const parsed = serverLink(input);
+		return parsed.kind === 'link' ? formatLink(parsed.link) : parsed.kind === 'invalid' ? parsed.reason : parsed.kind;
+	};
+	// Until there is more than the start of a transport, there is nothing to link to.
+	for (const input of ['', '  ', 'w', 'ws', 'WSS:', 'wss:/', 'wss://', 'ws://', 'h', 'http', 'https:/']) assert.equal(made(input), 'empty', input);
+	assert.equal(made(' wss://chat.example/ws '), 'https://link.apron.chat/#server=wss://chat.example/ws');
+	// A host alone reads as wss://, and the address is kept as typed.
+	assert.equal(made('chat.example'), 'https://link.apron.chat/#server=wss://chat.example');
+	assert.equal(made('Chat.Example/WS'), 'https://link.apron.chat/#server=wss://Chat.Example/WS');
+	assert.equal(made('localhost:8080/ws'), 'https://link.apron.chat/#server=wss://localhost:8080/ws');
+	assert.equal(made('ws://localhost:8080'), 'https://link.apron.chat/#server=ws://localhost:8080');
+	assert.equal(made('ws://chat.example/ws'), 'insecure-server');
+	assert.equal(made('https://chat.example/'), 'web-address');
+	assert.equal(made('HTTP://chat.example/'), 'web-address');
+	// A transport without its slashes is a mistake, not a host named after it.
+	assert.equal(made('wss:/chat.example'), 'bad-server');
+	assert.equal(made('localhost:'), 'empty');
+	assert.equal(made('webrtc:'), 'empty');
+	// A credential never goes into a link, whatever the transport looks like.
+	assert.equal(made('alice:hunter2@chat.example'), 'bad-server');
+	assert.equal(made('alice@chat.example'), 'bad-server');
+	assert.equal(made('alice:1234@chat.example'), 'bad-server');
+	assert.equal(made('chat.example:8443'), 'https://link.apron.chat/#server=wss://chat.example:8443');
+	// Other transports are kept as typed (SPEC.md §3).
+	assert.equal(made('webrtc:k3y'), 'https://link.apron.chat/#server=webrtc:k3y');
+	// An Apron link already has its server.
+	assert.equal(made('apron:?server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('https://link.apron.chat/#server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('link.apron.chat/#server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('http://Link.Apron.Chat/#server=wss://chat.example'), 'already-a-link');
+	assert.equal(made('wss://user@chat.example/'), 'bad-server');
+	assert.equal(made('chat example'), 'bad-server');
+	// The link reads back as the same server.
+	for (const input of ['chat.example/ws', 'chat.example']) {
+		const parsed = serverLink(input);
+		assert.equal(parsed.kind, 'link');
+		assert.equal(link(made(input)).server.host, /** @type {any} */ (parsed).link.server.host);
+	}
 });
