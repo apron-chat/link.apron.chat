@@ -25,6 +25,7 @@ test('the build holds only the expected files', () => {
 		'data.js',
 		'index.html',
 		'link.js',
+		'llms.txt',
 		'logo.svg',
 		'qr.js',
 		'registry.js',
@@ -34,6 +35,8 @@ test('the build holds only the expected files', () => {
 	const headers = readFileSync(join(out, '_headers'), 'utf8');
 	assert.match(headers, /^\/\*\n {2}Content-Security-Policy: default-src 'none'; script-src 'self';/);
 	assert.match(headers, /^\/\.well-known\/apple-app-site-association\n {2}Content-Type: application\/json$/m);
+	assert.match(headers, /^ {2}Link: <\/llms\.txt>; rel="describedby"; type="text\/markdown"$/m);
+	assert.match(headers, /^\/llms\.txt\n {2}! Link$/m);
 	JSON.parse(readFileSync(join(out, '.well-known/apple-app-site-association'), 'utf8'));
 	JSON.parse(readFileSync(join(out, '.well-known/assetlinks.json'), 'utf8'));
 });

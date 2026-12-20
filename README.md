@@ -32,6 +32,7 @@ npm run build   # write the site to build/
 | `src/qr.js` | makes the QR codes the page shows, to open a link on another device |
 | `src/registry.js` | checks `clients.json` and `blocked.json`, picks what to offer, builds the app association files |
 | `src/app.js` | the page |
+| `src/llms.txt` | how agents read a link and follow it to its server, linked from the page's head and footer |
 | `clients.json` | the apps the page offers |
 | `blocked.json` | server hosts that the page refuses |
 | `scripts/build.mjs` | builds `build/`, including `_headers` and `.well-known/` |
@@ -41,7 +42,7 @@ npm run build   # write the site to build/
 - the page
 - `data.js`, built from the registry and the blocklist
 - `.well-known/apple-app-site-association` and `.well-known/assetlinks.json`
-- `_headers`, with the Content-Security-Policy and the content types
+- `_headers`, with the Content-Security-Policy, the content types, and the `Link` header that names `llms.txt`
 
 ## Adding a client
 
