@@ -44,6 +44,12 @@ export const HEADERS = {
 	'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
 };
 
+/**
+ * Names llms.txt as the index that describes every response but its own
+ * (llms.txt v2: rel="describedby"), for agents that read headers.
+ */
+export const LINK = '</llms.txt>; rel="describedby"; type="text/markdown"';
+
 /** Content types the host can't tell from an extension. */
 export const CONTENT_TYPES = {
 	'/.well-known/apple-app-site-association': 'application/json'
@@ -53,7 +59,11 @@ export const CONTENT_TYPES = {
 export function headersFile() {
 	const block = (/** @type {string} */ path, /** @type {Record<string, string>} */ headers) =>
 		`${path}\n${Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`).join('\n')}\n`;
-	return [block('/*', HEADERS), ...Object.entries(CONTENT_TYPES).map(([path, type]) => block(path, { 'Content-Type': type }))].join('\n');
+	return [
+		block('/*', { ...HEADERS, Link: LINK }),
+		...Object.entries(CONTENT_TYPES).map(([path, type]) => block(path, { 'Content-Type': type })),
+		'/llms.txt\n  ! Link\n'
+	].join('\n');
 }
 
 export function build() {

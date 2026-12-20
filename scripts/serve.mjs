@@ -9,7 +9,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { build, CONTENT_TYPES, HEADERS } from './build.mjs';
+import { build, CONTENT_TYPES, HEADERS, LINK } from './build.mjs';
 
 const out = build();
 const port = Number(process.env.PORT ?? 8788);
@@ -31,10 +31,10 @@ createServer(async (request, response) => {
 	try {
 		if (!file.startsWith(out) || path === '/_headers') throw new Error('not served');
 		const body = await readFile(file);
-		response.writeHead(200, { ...HEADERS, 'Content-Type': known ?? TYPES[extname(file)] ?? 'application/octet-stream' });
+		response.writeHead(200, { ...HEADERS, ...(path !== '/llms.txt' && { Link: LINK }), 'Content-Type': known ?? TYPES[extname(file)] ?? 'application/octet-stream' });
 		response.end(body);
 	} catch {
-		response.writeHead(404, { ...HEADERS, 'Content-Type': TYPES['.html'] });
+		response.writeHead(404, { ...HEADERS, Link: LINK, 'Content-Type': TYPES['.html'] });
 		response.end(await readFile(join(out, '404.html')));
 	}
 }).listen(port, () => console.log(`Serving ${out} at http://localhost:${port}/`));
