@@ -25,6 +25,7 @@ test('the build holds only the expected files', () => {
 		'data.js',
 		'index.html',
 		'link.js',
+		'llms.txt',
 		'logo.svg',
 		'qr.js',
 		'registry.js',
