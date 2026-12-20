@@ -42,7 +42,7 @@ npm run build   # write the site to build/
 - the page
 - `data.js`, built from the registry and the blocklist
 - `.well-known/apple-app-site-association` and `.well-known/assetlinks.json`
-- `_headers`, with the Content-Security-Policy and the content types
+- `_headers`, with the Content-Security-Policy, the content types, and the `Link` header that names `llms.txt`
 
 ## Adding a client
 
